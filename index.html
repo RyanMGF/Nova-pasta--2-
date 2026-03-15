@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Futebol Arcade HTML5</title>
+    <style>
+        :root {
+            --pitch-dark: #2d8a2d;
+            --pitch-light: #329932;
+            --line-color: rgba(255, 255, 255, 0.7);
+            --ui-bg: rgba(0, 0, 0, 0.8);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #1a1a1a;
+            font-family: 'Courier New', Courier, monospace;
+            color: white;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            background-color: var(--pitch-dark);
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 15px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        .team-score {
+            display: flex;
+            align-items: center;
+            margin: 0 20px;
+        }
+
+        .team-name {
+            padding: 5px 15px;
+            border-radius: 5px;
+        }
+
+        .blue-team { background-color: #1e3a8a; color: white; }
+        .red-team { background-color: #991b1b; color: white; }
+
+        .score-num {
+            font-size: 36px;
+            margin: 0 15px;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 15px;
+            border-radius: 5px;
+            border: 2px solid #444;
+        }
+
+        #timer {
+            font-size: 20px;
+            color: #ffd700;
+        }
+
+        #message-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: bold;
+            text-shadow: 3px 3px 0 #000;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: var(--ui-bg);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        kbd {
+            background: #eee;
+            color: #333;
+            padding: 2px 6px;
+            border-radius: 3px;
+            border-bottom: 2px solid #aaa;
+            font-family: sans-serif;
+            font-weight: bold;
+        }
+
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        #start-screen h1 {
+            font-size: 64px;
+            margin-bottom: 10px;
+            color: #fff;
+            text-shadow: 0 0 10px #4ade80, 0 0 20px #4ade80;
+        }
+
+        .btn {
+            background: #4ade80;
+            color: #064e3b;
+            border: none;
+            padding: 15px 30px;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s, background 0.2s;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .btn:hover {
+            background: #22c55e;
+            transform: scale(1.05);
+        }
+        
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="900" height="600"></canvas>
+        
+        <div id="ui-layer">
+            <div class="scoreboard">
+                <div class="team-score">
+                    <div class="team-name blue-team">JOGADOR</div>
+                    <div class="score-num" id="score-left">0</div>
+                </div>
+                <div id="timer">03:00</div>
+                <div class="team-score">
+                    <div class="score-num" id="score-right">0</div>
+                    <div class="team-name red-team">PC</div>
+                </div>
+            </div>
+
+            <div id="message-overlay">GOLO!</div>
+
+            <div class="controls">
+                <div><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Mover</div>
+                <div><kbd>Shift</kbd> Correr</div>
+                <div><kbd>Espaço</kbd> Rematar / Carrinho</div>
+                <div><kbd>Z</kbd> Passar</div>
+                <div style="margin-top: 5px; color: #aaa;">Controlas o jogador com o anel amarelo.</div>
+            </div>
+        </div>
+
+        <div id="start-screen">
+            <h1>JS FUTEBOL</h1>
+            <p>Ação de Futebol Arcade 5v5</p>
+            <button class="btn" id="start-btn">JOGAR PARTIDA</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * MOTOR & CONFIGURAÇÃO
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const msgOverlay = document.getElementById('message-overlay');
+
+        const CONFIG = {
+            width: 900,
+            height: 600,
+            margin: 50,
+            goalWidth: 140,
+            playerRadius: 12,
+            ballRadius: 6,
+            friction: 0.96,
+            playerSpeed: 4.5,
+            aiSpeed: 3.5,
+            kickPower: 16,
+            passPower: 10,
+            fps: 60
+        };
+
+        // Derived Field Dimensions
+        const FIELD = {
+            left: CONFIG.margin,
+            right: CONFIG.width - CONFIG.margin,
+            top: CONFIG.margin,
+            bottom: CONFIG.height - CONFIG.margin,
+            width: CONFIG.width - (CONFIG.margin * 2),
+            height: CONFIG.height - (CONFIG.margin * 2),
+            centerX: CONFIG.width / 2,
+            centerY: CONFIG.height / 2,
+            goalTop: (CONFIG.height / 2) - (CONFIG.goalWidth / 2),
+            goalBottom: (CONFIG.height / 2) + (CONFIG.goalWidth / 2)
+        };
+
+        /**
+         * GESTÃO DE INPUTS
+         */
+        const keys = {
+            ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false,
+            Space: false, KeyZ: false, ShiftLeft: false, ShiftRight: false
+        };
+
+        let lastKickTime = 0;
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.code)) keys[e.code] = true;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') e.preventDefault(); // Previne scroll da página
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
+        });
+
+        /**
+         * FUNÇÕES MATEMÁTICAS UTILITÁRIAS
+         */
+        const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+        const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+        
+        /**
+         * ENTIDADES DO JOGO
+         */
+        class Particle {
+            constructor(x, y, color, speed) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * speed;
+                this.vy = (Math.random() - 0.5) * speed;
+                this.life = 1.0;
+                this.decay = Math.random() * 0.05 + 0.02;
+                this.color = color;
+                this.size = Math.random() * 3 + 1;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class Ball {
+            constructor() {
+                this.trail = [];
+                this.reset();
+            }
+
+            reset() {
+                this.x = FIELD.centerX;
+                this.y = FIELD.centerY;
+                this.vx = 0;
+                this.vy = 0;
+                this.owner = null;
+                this.kickCooldown = 0;
+                this.trail = [];
+            }
+
+            update() {
+                if (this.kickCooldown > 0) this.kickCooldown--;
+
+                // Ball Trail Logic
+                if (Math.abs(this.vx) > 3 || Math.abs(this.vy) > 3) {
+                    this.trail.push({x: this.x, y: this.y});
+                    if (this.trail.length > 8) this.trail.shift();
+                } else if (this.trail.length > 0) {
+                    this.trail.shift();
+                }
+
+                // If a player has the ball, it sticks to them
+                if (this.owner) {
+                    const angle = this.owner.facingAngle;
+                    this.x = this.owner.x + Math.cos(angle) * (CONFIG.playerRadius + CONFIG.ballRadius + 2);
+                    this.y = this.owner.y + Math.sin(angle) * (CONFIG.playerRadius + CONFIG.ballRadius + 2);
+                    this.vx = 0;
+                    this.vy = 0;
+                    return;
+                }
+
+                // Apply velocity and friction
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= CONFIG.friction;
+                this.vy *= CONFIG.friction;
+
+                // Stop completely if very slow
+                if (Math.abs(this.vx) < 0.1) this.vx = 0;
+                if (Math.abs(this.vy) < 0.1) this.vy = 0;
+
+                this.checkCollisions();
+            }
+
+            checkCollisions() {
+                // Top and Bottom walls
+                if (this.y - CONFIG.ballRadius < FIELD.top) {
+                    this.y = FIELD.top + CONFIG.ballRadius;
+                    this.vy *= -0.8;
+                } else if (this.y + CONFIG.ballRadius > FIELD.bottom) {
+                    this.y = FIELD.bottom - CONFIG.ballRadius;
+                    this.vy *= -0.8;
+                }
+
+                // Goal logic vs Side walls
+                const isYInGoal = this.y > FIELD.goalTop && this.y < FIELD.goalBottom;
+
+                if (this.x - CONFIG.ballRadius < FIELD.left) {
+                    if (isYInGoal) {
+                        if (this.x < FIELD.left - 20) game.scoreGoal(2); // Goal for Team 2 (Red)
+                    } else {
+                        this.x = FIELD.left + CONFIG.ballRadius;
+                        this.vx *= -0.8;
+                    }
+                } else if (this.x + CONFIG.ballRadius > FIELD.right) {
+                    if (isYInGoal) {
+                        if (this.x > FIELD.right + 20) game.scoreGoal(1); // Goal for Team 1 (Blue)
+                    } else {
+                        this.x = FIELD.right - CONFIG.ballRadius;
+                        this.vx *= -0.8;
+                    }
+                }
+            }
+
+            draw(ctx) {
+                // Draw trail
+                if (this.trail.length > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(this.trail[0].x, this.trail[0].y);
+                    for (let i = 1; i < this.trail.length; i++) {
+                        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+                    }
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                    ctx.lineWidth = CONFIG.ballRadius * 1.5;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+                }
+
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, CONFIG.ballRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                // Draw classic pentagon pattern abstraction
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, CONFIG.ballRadius * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+            }
+        }
+
+        class Player {
+            constructor(team, isGoalie, startX, startY) {
+                this.team = team; // 1 (Blue/Player) or 2 (Red/AI)
+                this.isGoalie = isGoalie;
+                this.baseX = startX;
+                this.baseY = startY;
+                this.x = startX;
+                this.y = startY;
+                this.vx = 0;
+                this.vy = 0;
+                this.speed = team === 1 ? CONFIG.playerSpeed : CONFIG.aiSpeed;
+                this.facingAngle = team === 1 ? 0 : Math.PI;
+                this.color = team === 1 ? '#3b82f6' : '#ef4444'; // Tailwind blue-500, red-500
+                this.shirtNum = Math.floor(Math.random() * 98) + 2;
+                if(this.isGoalie) this.shirtNum = 1;
+                this.stunTimer = 0;
+                this.isSliding = 0;
+            }
+
+            update(isActive) {
+                if (this.stunTimer > 0) {
+                    this.stunTimer--;
+                    return; // Não se pode mover se estiver atordoado (sofreu carrinho)
+                }
+
+                if (this.isSliding > 0) {
+                    this.isSliding--;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    // Cria partículas de relva/poeira durante o carrinho
+                    if (this.isSliding % 2 === 0 && typeof game !== 'undefined') {
+                        game.particles.push(new Particle(this.x, this.y + 10, '#4ade80', 2)); 
+                    }
+                    this.keepInBounds();
+                    this.checkBallCollision();
+                    return;
+                }
+
+                let dx = 0, dy = 0;
+                let isSprinting = false;
+
+                if (this.team === 1 && isActive) {
+                    // Controlo do Jogador
+                    if (keys.ArrowUp) dy = -1;
+                    if (keys.ArrowDown) dy = 1;
+                    if (keys.ArrowLeft) dx = -1;
+                    if (keys.ArrowRight) dx = 1;
+                    if (keys.ShiftLeft || keys.ShiftRight) isSprinting = true;
+
+                    // Normaliza o movimento diagonal
+                    if (dx !== 0 && dy !== 0) {
+                        const mag = Math.SQRT2;
+                        dx /= mag;
+                        dy /= mag;
+                    }
+
+                    // Aceleração Suave (Maior ao fazer sprint)
+                    let accel = isSprinting ? 2.5 : 1.5;
+                    this.vx += dx * accel;
+                    this.vy += dy * accel;
+
+                    // Ações
+                    if (game.ball.owner === this) {
+                        if (keys.Space) this.kickBall(CONFIG.kickPower);
+                        else if (keys.KeyZ) this.passBall();
+                    } else if (keys.Space) {
+                        this.attemptTackle();
+                    }
+                } else {
+                    // Controlo do PC (Inteligência Artificial)
+                    this.runAI();
+                }
+
+                // Aplica Fricção
+                this.vx *= 0.85;
+                this.vy *= 0.85;
+
+                // Limite de Velocidade
+                let maxSpeed = isSprinting ? this.speed * 1.6 : this.speed;
+                const speedSq = this.vx * this.vx + this.vy * this.vy;
+                if (speedSq > maxSpeed * maxSpeed) {
+                    const mag = Math.sqrt(speedSq);
+                    this.vx = (this.vx / mag) * maxSpeed;
+                    this.vy = (this.vy / mag) * maxSpeed;
+                }
+
+                // Aplica velocidade
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Atualiza ângulo se estiver em movimento
+                if (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5) {
+                    this.facingAngle = Math.atan2(this.vy, this.vx);
+                }
+
+                this.keepInBounds();
+                this.checkBallCollision();
+            }
+
+            runAI() {
+                const ball = game.ball;
+                const isMyTeamInPossession = ball.owner && ball.owner.team === this.team;
+                let targetX = this.baseX;
+                let targetY = this.baseY;
+
+                if (this.isGoalie) {
+                    // Goalie logic: Predict ball Y slightly to dive/intercept
+                    let predictedY = ball.y + (ball.vy * 10);
+                    targetY = clamp(predictedY, FIELD.goalTop + 5, FIELD.goalBottom - 5);
+                    
+                    // Move out to narrow angle if ball is close
+                    if (Math.abs(ball.x - this.x) < 200) {
+                        targetX = this.team === 1 ? FIELD.left + 40 : FIELD.right - 40;
+                    } else {
+                        targetX = this.team === 1 ? FIELD.left + 10 : FIELD.right - 10;
+                    }
+                } else {
+                    if (ball.owner === this) {
+                        // AI has the ball, attack!
+                        targetX = this.team === 1 ? FIELD.right : FIELD.left;
+                        targetY = FIELD.centerY; // aim for center of goal
+                        
+                        // Shoot if close enough to goal
+                        const distToGoal = Math.abs(this.x - targetX);
+                        if (distToGoal < 250 && Math.random() < 0.05) { // 5% chance per frame when close
+                            this.kickBall(CONFIG.kickPower);
+                        }
+                    } else if (!isMyTeamInPossession) {
+                        // Enemy has ball or it's loose: Am I the closest?
+                        let closest = game.getClosestPlayer(this.team, ball);
+                        if (closest === this) {
+                            // Chase ball
+                            targetX = ball.x;
+                            targetY = ball.y;
+                            
+                            // Try to tackle if close
+                            if (dist(this.x, this.y, ball.x, ball.y) < 30 && ball.owner) {
+                                if(Math.random() < 0.02) this.attemptTackle();
+                            }
+                        } else {
+                            // Retreat to formation but adjust based on ball position
+                            targetX = this.baseX + (ball.x - FIELD.centerX) * 0.2;
+                            targetY = this.baseY + (ball.y - FIELD.centerY) * 0.2;
+                        }
+                    } else {
+                        // Teammate has ball, push forward
+                        let attackDir = this.team === 1 ? 1 : -1;
+                        targetX = this.baseX + (150 * attackDir);
+                        targetY = this.baseY; // Spread out
+                    }
+                }
+
+                // Move towards target
+                let dx = targetX - this.x;
+                let dy = targetY - this.y;
+                let distance = Math.hypot(dx, dy);
+
+                if (distance > 5) {
+                    this.vx += (dx / distance) * 1.2; // AI acceleration
+                    this.vy += (dy / distance) * 1.2;
+                }
+            }
+
+            keepInBounds() {
+                if (this.x < FIELD.left) this.x = FIELD.left;
+                if (this.x > FIELD.right) this.x = FIELD.right;
+                if (this.y < FIELD.top) this.y = FIELD.top;
+                if (this.y > FIELD.bottom) this.y = FIELD.bottom;
+
+                // Goalie box constraint
+                if (this.isGoalie) {
+                    if (this.team === 1 && this.x > FIELD.left + 150) this.x = FIELD.left + 150;
+                    if (this.team === 2 && this.x < FIELD.right - 150) this.x = FIELD.right - 150;
+                }
+            }
+
+            checkBallCollision() {
+                const ball = game.ball;
+                if (ball.owner === null && ball.kickCooldown === 0) {
+                    if (dist(this.x, this.y, ball.x, ball.y) < CONFIG.playerRadius + CONFIG.ballRadius + 5) {
+                        ball.owner = this;
+                    }
+                }
+            }
+
+            getPassTarget() {
+                // Encontra o colega de equipa mais avançado no campo
+                let bestTeammate = null;
+                let maxAdvance = -Infinity;
+                const dir = this.team === 1 ? 1 : -1;
+
+                for (let p of game.players) {
+                    if (p.team === this.team && p !== this) {
+                        let advance = (p.x * dir);
+                        if (advance > maxAdvance) {
+                            maxAdvance = advance;
+                            bestTeammate = p;
+                        }
+                    }
+                }
+                return bestTeammate;
+            }
+
+            kickBall(power) {
+                const ball = game.ball;
+                if (ball.owner === this) {
+                    ball.owner = null;
+                    ball.vx = Math.cos(this.facingAngle) * power;
+                    ball.vy = Math.sin(this.facingAngle) * power;
+                    ball.kickCooldown = 15; // Frames antes de poder ser agarrada novamente
+                }
+            }
+
+            passBall() {
+                let bestTeammate = this.getPassTarget();
+
+                if (bestTeammate) {
+                    // Aponta para o colega
+                    const angle = Math.atan2(bestTeammate.y - this.y, bestTeammate.x - this.x);
+                    this.facingAngle = angle;
+                    this.kickBall(CONFIG.passPower);
+                } else {
+                    this.kickBall(CONFIG.passPower); // Passe para a frente por defeito
+                }
+            }
+
+            attemptTackle() {
+                // cooldown simples (prevenir spam)
+                const now = Date.now();
+                if (now - lastKickTime < 600) return;
+                lastKickTime = now;
+
+                // Executa o carrinho (slide tackle)
+                this.isSliding = 15; // duração em frames
+                this.vx = Math.cos(this.facingAngle) * (this.speed * 2.2);
+                this.vy = Math.sin(this.facingAngle) * (this.speed * 2.2);
+
+                const ball = game.ball;
+                if (ball.owner && ball.owner.team !== this.team) {
+                    // Alcance do desarme ligeiramente maior devido ao carrinho
+                    if (dist(this.x, this.y, ball.owner.x, ball.owner.y) < 40) {
+                        // Desarme bem sucedido
+                        ball.owner.stunTimer = 45; // Atordoa o adversário
+                        ball.owner = this; // Rouba a bola
+                        ball.kickCooldown = 10;
+                        if (typeof game !== 'undefined') {
+                            game.shakeTime = 10; // Tremor de ecrã num desarme forte
+                            // Explosão de faíscas brancas
+                            for(let i=0; i<8; i++) game.particles.push(new Particle(this.x, this.y, '#ffffff', 4));
+                        }
+                    }
+                }
+            }
+
+            draw(ctx, isActive) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // Destaca o jogador ativo
+                if (isActive) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, CONFIG.playerRadius + 6, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#fbbf24'; // amarelo (amber-400)
+                    ctx.lineWidth = 3;
+                    if (this.isSliding > 0) {
+                        ctx.strokeStyle = '#ef4444'; // Vermelho durante o carrinho
+                        ctx.setLineDash([4, 4]);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    
+                    // Desenha o indicador visual de passe se tiver a bola
+                    if (game.ball.owner === this) {
+                        let target = this.getPassTarget();
+                        if (target) {
+                            ctx.beginPath();
+                            ctx.moveTo(0, 0); // Já traduzido para a posição do jogador
+                            ctx.lineTo(target.x - this.x, target.y - this.y);
+                            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                            ctx.lineWidth = 2;
+                            ctx.setLineDash([5, 5]);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                        }
+                    }
+                }
+
+                // Desenha o indicador de direção (frente)
+                ctx.rotate(this.facingAngle);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(CONFIG.playerRadius + 5, 0);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Draw body
+                ctx.beginPath();
+                ctx.arc(0, 0, CONFIG.playerRadius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.strokeStyle = '#111827';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Draw Goalie identifier
+                if (this.isGoalie) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, CONFIG.playerRadius * 0.5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#fcd34d'; // yellow
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * GAME STATE MANAGER
+         */
+        class Game {
+            constructor() {
+                this.ball = new Ball();
+                this.players = [];
+                this.state = 'MENU'; // MENU, PLAYING, GOAL, OVER
+                this.score = { left: 0, right: 0 };
+                this.timeLeft = 180; // 3 minutos
+                this.lastTime = 0;
+                this.activePlayerIndex = -1;
+                this.shakeTime = 0;
+                this.switchCooldown = 0;
+                this.particles = [];
+            }
+
+            init() {
+                this.setupTeams();
+                this.score = { left: 0, right: 0 };
+                this.timeLeft = 180;
+                this.updateUI();
+                this.state = 'PLAYING';
+                startScreen.style.display = 'none';
+                
+                // Start clock
+                this.clockInterval = setInterval(() => {
+                    if (this.state === 'PLAYING') {
+                        this.timeLeft--;
+                        this.updateUI();
+                        if (this.timeLeft <= 0) {
+                            this.endGame();
+                        }
+                    }
+                }, 1000);
+
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            setupTeams() {
+                this.players = [];
+                
+                // Formations (x, y) relative to field
+                const w = FIELD.width;
+                const h = FIELD.height;
+                const cx = FIELD.centerX;
+                const cy = FIELD.centerY;
+
+                // Team 1 (Blue - Left)
+                this.players.push(new Player(1, true, FIELD.left + 10, cy)); // Goalie
+                this.players.push(new Player(1, false, cx - w*0.2, cy - h*0.3)); // Defender Top
+                this.players.push(new Player(1, false, cx - w*0.2, cy + h*0.3)); // Defender Bot
+                this.players.push(new Player(1, false, cx - w*0.05, cy - h*0.1)); // Mid Top
+                this.players.push(new Player(1, false, cx - w*0.05, cy + h*0.1)); // Mid Bot
+
+                // Team 2 (Red - Right)
+                this.players.push(new Player(2, true, FIELD.right - 10, cy)); // Goalie
+                this.players.push(new Player(2, false, cx + w*0.2, cy - h*0.3)); // Defender Top
+                this.players.push(new Player(2, false, cx + w*0.2, cy + h*0.3)); // Defender Bot
+                this.players.push(new Player(2, false, cx + w*0.05, cy - h*0.1)); // Mid Top
+                this.players.push(new Player(2, false, cx + w*0.05, cy + h*0.1)); // Mid Bot
+
+                this.resetPositions();
+            }
+
+            resetPositions() {
+                this.players.forEach(p => {
+                    p.x = p.baseX;
+                    p.y = p.baseY;
+                    p.vx = 0;
+                    p.vy = 0;
+                    p.stunTimer = 0;
+                    p.facingAngle = p.team === 1 ? 0 : Math.PI;
+                });
+                this.ball.reset();
+                this.findActivePlayer();
+            }
+
+            getClosestPlayer(team, target) {
+                let closest = null;
+                let minDist = Infinity;
+                for (let p of this.players) {
+                    if (p.team === team && !p.isGoalie) { // Exclude goalie from active chasing usually
+                        let d = dist(p.x, p.y, target.x, target.y);
+                        if (d < minDist) {
+                            minDist = d;
+                            closest = p;
+                        }
+                    }
+                }
+                return closest;
+            }
+
+            findActivePlayer() {
+                if (this.switchCooldown > 0) this.switchCooldown--;
+
+                // If a blue player has the ball, they are ALWAYS active immediately
+                if (this.ball.owner && this.ball.owner.team === 1) {
+                    this.activePlayerIndex = this.players.indexOf(this.ball.owner);
+                    return;
+                }
+
+                // If no ball owner, switch only if cooldown allows
+                if (this.switchCooldown === 0) {
+                    let closest = this.getClosestPlayer(1, this.ball);
+                    if (closest) {
+                        let newIndex = this.players.indexOf(closest);
+                        if (newIndex !== this.activePlayerIndex) {
+                            this.activePlayerIndex = newIndex;
+                            this.switchCooldown = 15; // Prevent rapid flickering
+                        }
+                    }
+                }
+            }
+
+            scoreGoal(teamScored) {
+                if (this.state !== 'PLAYING') return;
+                
+                this.state = 'GOAL';
+                this.shakeTime = 20; // Tremor forte de ecrã no golo
+                
+                // Explosão de confetis/partículas na baliza
+                let goalX = teamScored === 1 ? FIELD.right : FIELD.left;
+                for(let i=0; i<50; i++) {
+                    let color = teamScored === 1 ? '#60a5fa' : '#f87171'; // Azul ou Vermelho
+                    if(Math.random() > 0.5) color = '#ffffff'; // Ou Branco
+                    this.particles.push(new Particle(goalX, FIELD.centerY, color, 8));
+                }
+
+                if (teamScored === 1) this.score.left++;
+                else this.score.right++;
+                
+                this.updateUI();
+
+                msgOverlay.innerHTML = "GOLO!!!";
+                msgOverlay.style.color = teamScored === 1 ? "#60a5fa" : "#f87171";
+                msgOverlay.style.opacity = 1;
+
+                setTimeout(() => {
+                    this.resetPositions();
+                    msgOverlay.style.opacity = 0;
+                    this.state = 'PLAYING';
+                }, 2500);
+            }
+
+            endGame() {
+                this.state = 'OVER';
+                clearInterval(this.clockInterval);
+                
+                let msg = "EMPATE!";
+                if (this.score.left > this.score.right) msg = "VITÓRIA!";
+                if (this.score.right > this.score.left) msg = "DERROTA!";
+
+                msgOverlay.innerHTML = `FIM DO JOGO<br><span style="font-size:32px">${msg}</span>`;
+                msgOverlay.style.color = "#ffffff";
+                msgOverlay.style.opacity = 1;
+
+                setTimeout(() => {
+                    startScreen.style.display = 'flex';
+                    msgOverlay.style.opacity = 0;
+                }, 4000);
+            }
+
+            updateUI() {
+                document.getElementById('score-left').innerText = this.score.left;
+                document.getElementById('score-right').innerText = this.score.right;
+                
+                const m = Math.floor(this.timeLeft / 60).toString().padStart(2, '0');
+                const s = (this.timeLeft % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+            }
+
+            loop(timestamp) {
+                if (this.state === 'MENU' || this.state === 'OVER') return;
+
+                // Simple delta time cap (fixed step for simplicity in arcade game)
+                this.update();
+                this.draw();
+
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            update() {
+                if (this.state === 'PLAYING') {
+                    // Lógica inteligente de troca de jogador
+                    // Troca se o jogador não tiver a bola, para o mais próximo
+                    if (!this.ball.owner || this.ball.owner.team !== 1) {
+                        this.findActivePlayer();
+                    }
+
+                    // Atualiza entidades
+                    this.players.forEach((p, i) => p.update(i === this.activePlayerIndex));
+                    this.ball.update();
+
+                    // Atualiza partículas
+                    this.particles.forEach(p => p.update());
+                    this.particles = this.particles.filter(p => p.life > 0);
+
+                    // Resolve Colisões Jogador-Jogador (Afastamento simples)
+                    for (let i = 0; i < this.players.length; i++) {
+                        for (let j = i + 1; j < this.players.length; j++) {
+                            const p1 = this.players[i];
+                            const p2 = this.players[j];
+                            const d = dist(p1.x, p1.y, p2.x, p2.y);
+                            const minD = CONFIG.playerRadius * 2;
+                            if (d < minD && d > 0) {
+                                const overlap = minD - d;
+                                const nx = (p2.x - p1.x) / d;
+                                const ny = (p2.y - p1.y) / d;
+                                
+                                p1.x -= nx * overlap * 0.5;
+                                p1.y -= ny * overlap * 0.5;
+                                p2.x += nx * overlap * 0.5;
+                                p2.y += ny * overlap * 0.5;
+                            }
+                        }
+                    }
+                }
+            }
+
+            drawPitch() {
+                // Clear and base grass
+                ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pitch-dark');
+                ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+                // Grass stripes
+                ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--pitch-light');
+                const stripeWidth = FIELD.width / 10;
+                for (let i = 0; i < 10; i++) {
+                    if (i % 2 === 0) {
+                        ctx.fillRect(FIELD.left + (i * stripeWidth), FIELD.top, stripeWidth, FIELD.height);
+                    }
+                }
+
+                // Lines
+                ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--line-color');
+                ctx.lineWidth = 3;
+
+                // Outer boundary
+                ctx.strokeRect(FIELD.left, FIELD.top, FIELD.width, FIELD.height);
+
+                // Center line
+                ctx.beginPath();
+                ctx.moveTo(FIELD.centerX, FIELD.top);
+                ctx.lineTo(FIELD.centerX, FIELD.bottom);
+                ctx.stroke();
+
+                // Center circle
+                ctx.beginPath();
+                ctx.arc(FIELD.centerX, FIELD.centerY, 70, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Center spot
+                ctx.beginPath();
+                ctx.arc(FIELD.centerX, FIELD.centerY, 4, 0, Math.PI * 2);
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.fill();
+
+                // Penalty Areas
+                const penWidth = 120;
+                const penHeight = 200;
+                const penTop = FIELD.centerY - (penHeight / 2);
+                
+                ctx.strokeRect(FIELD.left, penTop, penWidth, penHeight); // Left
+                ctx.strokeRect(FIELD.right - penWidth, penTop, penWidth, penHeight); // Right
+
+                // Goal Areas (Inner box)
+                const goalBoxWidth = 50;
+                const goalBoxHeight = 100;
+                const goalBoxTop = FIELD.centerY - (goalBoxHeight / 2);
+                
+                ctx.strokeRect(FIELD.left, goalBoxTop, goalBoxWidth, goalBoxHeight); // Left
+                ctx.strokeRect(FIELD.right - goalBoxWidth, goalBoxTop, goalBoxWidth, goalBoxHeight); // Right
+
+                // Goals (Nets outside bounds)
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                
+                // Left Goal Net
+                ctx.beginPath();
+                ctx.rect(FIELD.left - 30, FIELD.goalTop, 30, CONFIG.goalWidth);
+                ctx.fill();
+                ctx.stroke();
+
+                // Right Goal Net
+                ctx.beginPath();
+                ctx.rect(FIELD.right, FIELD.goalTop, 30, CONFIG.goalWidth);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            draw() {
+                ctx.save();
+                
+                // Screen Shake effect
+                if (this.shakeTime > 0) {
+                    const dx = (Math.random() - 0.5) * (this.shakeTime * 0.8);
+                    const dy = (Math.random() - 0.5) * (this.shakeTime * 0.8);
+                    ctx.translate(dx, dy);
+                    this.shakeTime--;
+                }
+
+                this.drawPitch();
+
+                // Draw players shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                this.players.forEach(p => {
+                    ctx.beginPath();
+                    ctx.arc(p.x + 3, p.y + 3, CONFIG.playerRadius, 0, Math.PI*2);
+                    ctx.fill();
+                });
+
+                // Desenha a sombra da bola
+                ctx.beginPath();
+                ctx.arc(this.ball.x + 3, this.ball.y + 3, CONFIG.ballRadius, 0, Math.PI*2);
+                ctx.fill();
+
+                // Desenha entidades
+                this.players.forEach((p, i) => p.draw(ctx, i === this.activePlayerIndex));
+                this.ball.draw(ctx);
+                
+                // Desenha partículas por cima de tudo
+                this.particles.forEach(p => p.draw(ctx));
+                
+                ctx.restore();
+            }
+        }
+
+        // Inicializa o Motor
+        const game = new Game();
+        game.drawPitch(); // Draw background for start screen
+
+        startBtn.addEventListener('click', () => {
+            game.init();
+        });
+
+    </script>
+</body>
+</html>
